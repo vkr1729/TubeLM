@@ -29,10 +29,10 @@ TubeLM features an editorial, high-performance static Web Reader designed with m
 
 ![TubeLM Desktop Web Reader in Light Mode](docs/assets/desktop_reader_light.png)
 
-### Curated Top 20 Editorial Magazine
+### Curated Top 10 Editorial Magazine
 *Cross-channel ranking highlighting the top 20 most impactful insights of the week for rapid 5-minute executive scanning.*
 
-![TubeLM Top 20 Editorial Picks in Light Mode](docs/assets/desktop_editorial_light.png)
+![TubeLM Top 10 Editorial Picks in Light Mode](docs/assets/desktop_editorial_light.png)
 
 ### Mobile Experience (PWA)
 *Engineered for mobile reading and listening on the go with zero framework overhead.*
@@ -244,7 +244,7 @@ TubeLM/
 │   ├── notebooklm_service.py    # Google NotebookLM client integration
 │   ├── audio_storage.py         # Cloudflare R2 audio upload and presigning
 │   ├── tts_service.py           # Microsoft Edge-TTS neural speech synthesis
-│   ├── top10_service.py         # Cross-source ranking and Top 20 editorial selection
+│   ├── top10_service.py         # Cross-source ranking and Top 10 editorial selection
 │   ├── source_handlers/         # Source extractors (YouTube, RSS, Webpage)
 │   ├── templates/
 │   │   ├── reader.html          # Responsive Web Reader PWA template

@@ -27,7 +27,7 @@ from top10_downloader import download_top10_videos
 logger = logging.getLogger(__name__)
 
 AGY_MODEL = "gemini-3.8-flash-high"
-DEFAULT_TOP_DIGEST_COUNT = 20
+DEFAULT_TOP_DIGEST_COUNT = 10
 TOP10_SIZE = DEFAULT_TOP_DIGEST_COUNT
 MAX_ITEM_SUMMARY_CHARS = 2_400
 AGY_TIMEOUT_SECONDS = 600
@@ -113,6 +113,23 @@ def _truncate_summary(value: str) -> str:
     return f"{shortened}…"
 
 
+_YOUTUBE_ID_IN_URL_RE = re.compile(
+    r"(?:v=|/vi/|/shorts/|/embed/|/live/|/v/|youtu\.be/)([A-Za-z0-9_-]{11})"
+)
+
+
+def _youtube_video_id(item: dict[str, Any], url: str) -> str:
+    """The item's 11-char YouTube id, recovered from its URL when the field is empty.
+
+    Apps play Top items in-app by id, so an empty id would make a card unplayable.
+    """
+    vid = str(item.get("video_id") or "").strip()
+    if vid:
+        return vid
+    match = _YOUTUBE_ID_IN_URL_RE.search(url)
+    return match.group(1) if match else ""
+
+
 def _source_candidates(channel_data: dict[str, Any]) -> list[dict[str, str]]:
     items = [dict(item) for item in channel_data.get("videos", [])]
     source_name = str(channel_data.get("channel_name") or "Unknown source").strip()
@@ -145,8 +162,9 @@ def _source_candidates(channel_data: dict[str, Any]) -> list[dict[str, str]]:
             "published": str(item.get("published") or "").strip(),
             "summary": _truncate_summary(item_summary),
         }
-        if item.get("video_id"):
-            candidate["video_id"] = str(item["video_id"])
+        video_id = _youtube_video_id(item, url)
+        if video_id:
+            candidate["video_id"] = video_id
         candidates.append(candidate)
     return candidates
 

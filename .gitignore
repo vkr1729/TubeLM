@@ -30,6 +30,8 @@ dist/
 desktop/build/
 desktop/dist/
 ios/.build/
+ios/xtool/
+ios/.bsp/
 
 # Cloudflare local state (account id, daemon sockets)
 worker/.wrangler/

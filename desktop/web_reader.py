@@ -851,7 +851,7 @@ def generate_rss_feed(site_data: dict[str, Any], output_path: Path, base_url: st
         ) + "</ul>"
         rss_items.append(f"""
     <item>
-      <title>{xml_escape(f"TubeLM Executive Top 20 · Week of {run_date}")}</title>
+      <title>{xml_escape(f"TubeLM Executive Top {len(valid_top)} · Week of {run_date}")}</title>
       <link>{xml_escape(base_url)}</link>
       <guid isPermaLink="false">{xml_escape(f"{base_url}#top20-{run_date}")}</guid>
       <pubDate>{_pub_date(run_date)}</pubDate>
@@ -1134,6 +1134,7 @@ def build_reader_site(
 
         channels = []
         top20_data = {"items": [], "candidate_count": 0}
+        top_digest_date = ""  # date of the Top digest file; names its TTS audio
         run_date_label = dates_list[0].strftime("%Y-%m-%d")
 
         seen_channels = set()
@@ -1148,6 +1149,7 @@ def build_reader_site(
             for f in sorted(date_map.get(d, [])):
                 if paths.is_top_digest_file(f):
                     if not top20_data.get("items"):
+                        top_digest_date = d_str
                         sidecar_top = f.with_suffix(".json")
                         if sidecar_top.exists():
                             try:
@@ -1256,7 +1258,7 @@ def build_reader_site(
                 if k and k not in seen_final_keys:
                     seen_final_keys.add(k)
                     deduped_final.append(it)
-            top20_data["items"] = deduped_final
+            top20_data["items"] = deduped_final[:_top_items_limit()]
             top20_data["candidate_count"] = top20_data.get("candidate_count") or len(deduped_final)
 
         for it in top20_data.get("items", []):
@@ -1273,8 +1275,8 @@ def build_reader_site(
                     it["audio_url"] = video_audio_map[k]
                 else:
                     safe_id = clean_video_safe_id(it)
-                    if safe_id and d_str:
-                        fn = video_summary_filename(d_str, safe_id)
+                    if safe_id and top_digest_date:
+                        fn = video_summary_filename(top_digest_date, safe_id)
                         if (audio_dir / fn).exists() and (audio_dir / fn).stat().st_size > 0:
                             it["audio_url"] = f"audio/{fn}"
                         else:
@@ -1389,8 +1391,65 @@ def build_reader_site(
     return index_path
 
 
+def _top_items_limit() -> int:
+    """Max Top items shown in the reader and data.json (TOP_DIGEST_COUNT, default 10)."""
+    try:
+        limit = int((os.environ.get("TOP_DIGEST_COUNT") or "10").strip())
+    except ValueError:
+        limit = 10
+    return limit if limit > 0 else 10
+
+
+def _github_owner(repo_url: str) -> str | None:
+    match = re.match(r"https://(?:[^@/]+@)?github\.com/([^/]+)/", repo_url)
+    return match.group(1) if match else None
+
+
+def _gh_token_for(owner: str) -> str | None:
+    """Token of the logged-in `gh` account named `owner` (not the active one)."""
+    gh = shutil.which("gh")
+    if not gh:
+        return None
+    try:
+        res = subprocess.run(
+            [gh, "auth", "token", "--hostname", "github.com", "--user", owner],
+            capture_output=True, text=True, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    token = res.stdout.strip()
+    return token if res.returncode == 0 and token else None
+
+
+def _git_push_env(token: str | None) -> dict[str, str]:
+    """Environment for `git push` that authenticates with `token` only.
+
+    The token travels in an environment variable read by a one-off credential
+    helper, never in argv, the remote URL, or logs. The empty helper entry
+    clears inherited helpers (e.g. `gh auth git-credential`, which pushes as
+    whichever gh account happens to be active).
+    """
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    if token:
+        env["TUBELM_GH_PAGES_TOKEN"] = token
+        env["GIT_CONFIG_COUNT"] = "2"
+        env["GIT_CONFIG_KEY_0"] = "credential.helper"
+        env["GIT_CONFIG_VALUE_0"] = ""
+        env["GIT_CONFIG_KEY_1"] = "credential.helper"
+        env["GIT_CONFIG_VALUE_1"] = (
+            '!f() { test "$1" = get && '
+            'printf "username=x-access-token\\npassword=%s\\n" "$TUBELM_GH_PAGES_TOKEN"; }; f'
+        )
+    return env
+
+
 def deploy_to_gh_pages(site_dir: Path, repo_url: str = "https://github.com/vkr1729/TubeLM.git") -> bool:
-    """Deploy site_dir contents to orphan gh-pages branch with force push."""
+    """Deploy site_dir contents to orphan gh-pages branch with force push.
+
+    Pushes as the repository owner's `gh` account when it is logged in, so the
+    deploy no longer depends on which gh account is currently active.
+    """
     logger.info("Deploying Web Reader to GitHub Pages (gh-pages branch)...")
 
     if not shutil.which("git"):
@@ -1418,14 +1477,20 @@ def deploy_to_gh_pages(site_dir: Path, repo_url: str = "https://github.com/vkr17
         subprocess.run(["git", "commit", "-m", f"TubeLM v4.0 Web Reader sync: {now_str}"], cwd=site_dir, check=True, stdout=subprocess.DEVNULL)
         subprocess.run(["git", "remote", "add", "origin", repo_url], cwd=site_dir, check=True)
 
-        logger.info("Pushing to origin gh-pages (force)...")
-        res = subprocess.run(["git", "push", "-f", "origin", "gh-pages"], cwd=site_dir, capture_output=True, text=True)
+        owner = _github_owner(repo_url)
+        token = _gh_token_for(owner) if owner else None
+        if owner and not token:
+            logger.warning("No gh login found for %r; pushing with the default git credentials.", owner)
+        logger.info("Pushing to origin gh-pages (force)%s...", f" as {owner}" if token else "")
+        res = subprocess.run(
+            ["git", "push", "-f", "origin", "gh-pages"],
+            cwd=site_dir, capture_output=True, text=True, env=_git_push_env(token), timeout=300,
+        )
         if res.returncode == 0:
             logger.info("Successfully deployed to GitHub Pages! Live URL: https://vkr1729.github.io/TubeLM/")
             return True
-        else:
-            logger.warning("Failed to push to gh-pages: %s", res.stderr)
-            return False
+        logger.error("Failed to push to gh-pages; the live reader and iOS feed are now stale: %s", res.stderr.strip())
+        return False
     except Exception:
         logger.exception("Exception during gh-pages deployment:")
         return False
@@ -1472,7 +1537,8 @@ def main() -> int:
     print(f"Reader build complete: {index_path}")
 
     if args.deploy or not args.build_only:
-        deploy_to_gh_pages(site_dir)
+        if not deploy_to_gh_pages(site_dir):
+            return 1
 
     return 0
 

@@ -68,6 +68,25 @@ public struct Top20Container: Codable, Sendable, Equatable {
     }
 }
 
+extension DigestFeed {
+    /// The briefing shows this many top picks (the pipeline's TOP_DIGEST_COUNT).
+    public static let briefingLimit = 10
+
+    /// Top picks in rank order, capped to `limit`. Older feeds carry 20 items;
+    /// unranked items keep their feed order after the ranked ones.
+    public func topItems(limit: Int = DigestFeed.briefingLimit) -> [FeedItem] {
+        let ordered = top20.items.enumerated().sorted { a, b in
+            switch (a.element.rank, b.element.rank) {
+            case let (ra?, rb?): return ra != rb ? ra < rb : a.offset < b.offset
+            case (.some, .none): return true
+            case (.none, .some): return false
+            case (.none, .none): return a.offset < b.offset
+            }
+        }
+        return Array(ordered.prefix(max(0, limit)).map(\.element))
+    }
+}
+
 public struct FeedItem: Codable, Identifiable, Sendable, Equatable {
     public let id: String
     public let videoId: String?

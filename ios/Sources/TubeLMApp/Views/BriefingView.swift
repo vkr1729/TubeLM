@@ -4,34 +4,103 @@ import TubeLMCore
 
 public struct BriefingView: View {
     public let items: [FeedItem]
+    public let runDate: String?
+    public let lastChecked: Date?
     public let readIDs: Set<String>
     public let onMarkRead: (FeedItem) -> Void
     public let onPlayAudio: (FeedItem) -> Void
     public let onEnqueue: (FeedItem) -> Void
     public let onToggleBookmark: (FeedItem) -> Void
     public let isBookmarked: (String) -> Bool
+    /// Opens a video in the in-app player (articles open externally).
+    public let onOpen: (FeedItem) -> Void
+    public let onPlayAll: () -> Void
+    public let onRefresh: () async -> Void
 
     public init(
         items: [FeedItem],
+        runDate: String?,
+        lastChecked: Date?,
         readIDs: Set<String>,
         onMarkRead: @escaping (FeedItem) -> Void,
         onPlayAudio: @escaping (FeedItem) -> Void,
         onEnqueue: @escaping (FeedItem) -> Void,
         onToggleBookmark: @escaping (FeedItem) -> Void,
-        isBookmarked: @escaping (String) -> Bool
+        isBookmarked: @escaping (String) -> Bool,
+        onOpen: @escaping (FeedItem) -> Void,
+        onPlayAll: @escaping () -> Void,
+        onRefresh: @escaping () async -> Void
     ) {
         self.items = items
+        self.runDate = runDate
+        self.lastChecked = lastChecked
         self.readIDs = readIDs
         self.onMarkRead = onMarkRead
         self.onPlayAudio = onPlayAudio
         self.onEnqueue = onEnqueue
         self.onToggleBookmark = onToggleBookmark
         self.isBookmarked = isBookmarked
+        self.onOpen = onOpen
+        self.onPlayAll = onPlayAll
+        self.onRefresh = onRefresh
+    }
+
+    private static let runDateParser: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static let weekFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.setLocalizedDateFormatFromTemplate("MMMd")
+        return f
+    }()
+
+    private var weekLabel: String {
+        guard let runDate, let date = Self.runDateParser.date(from: runDate) else { return "Weekly Top \(items.count)" }
+        return "Week of " + Self.weekFormatter.string(from: date)
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(weekLabel)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.primary)
+                Text(lastChecked.map { "Checked " + $0.formatted(.relative(presentation: .named)) } ?? "Pull down to refresh")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
+            if items.contains(where: { VideoEntry(item: $0) != nil }) {
+                Button(action: onPlayAll) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 12))
+                        Text("Play Top \(items.count)")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(AppTheme.accentBadge)
+                    .foregroundColor(AppTheme.accentBadgeText)
+                    .clipShape(Capsule())
+                }
+                .accessibilityHint("Plays the unwatched videos first, inside TubeLM")
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     public var body: some View {
-        Group {
-            if items.isEmpty {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                header
+                if items.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "newspaper")
                         .font(.system(size: 40))
@@ -39,21 +108,20 @@ public struct BriefingView: View {
                     Text("No Briefing Yet")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.primary)
-                    Text("Connect to refresh the weekly digest. Your saved state stays on this device.")
+                    Text("Pull down to refresh the weekly digest. Your saved state stays on this device.")
                         .font(.system(size: 13))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding()
+                .frame(maxWidth: .infinity)
+                .padding(.top, 80)
+                .padding(.horizontal)
             } else {
                 let topItems = Array(items)
                 let partitioned = FeedPartition.unreadFirst(items: topItems) { item in
                     !item.aliases.intersection(readIDs).isEmpty
                 }
 
-                ScrollView {
-                    LazyVStack(spacing: 12) {
                         ForEach(partitioned, id: \.id) { item in
                             let rank = itemRank(item, in: topItems)
                             let isRead = !item.aliases.intersection(readIDs).isEmpty
@@ -190,25 +258,19 @@ public struct BriefingView: View {
                             .opacity(isRead ? 0.45 : 1.0)
                             .padding(.horizontal, 16)
                         }
-                    }
-                    .padding(.top, 12)
-                    .padding(.bottom, 120) // Space for sticky mini-player
-                }
             }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 120) // Space for sticky mini-player
         }
+        .refreshable { await onRefresh() }
     }
 
     private func openLink(_ item: FeedItem) {
         withAnimation(.easeInOut(duration: 0.25)) {
             onMarkRead(item)
         }
-        if let urlStr = item.url,
-           let url = URL(string: urlStr),
-           url.scheme == "http" || url.scheme == "https" {
-            #if canImport(UIKit)
-            UIApplication.shared.open(url)
-            #endif
-        }
+        onOpen(item)
     }
 
     private func itemRank(_ item: FeedItem, in items: [FeedItem]) -> Int {

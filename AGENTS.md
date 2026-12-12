@@ -43,8 +43,8 @@ Running `python desktop/main.py` without arguments triggers a **full production 
 ---
 
 ## 4. Recent Completion Guard (36-Hour Midnight-Safe Window)
-- A `--scheduled` run will automatically exit with code `0` if a Top 20 digest has already been finalized and sent recently (within 36 hours, covering runs where `Instagram_digest` runs past midnight into Saturday morning).
-- Never force an ad-hoc full sync on a day or weekend a digest has already been delivered, as re-initializing the cross-source batch risks overwriting the finalized Top 20 briefing with an incomplete partial batch.
+- A `--scheduled` run will automatically exit with code `0` if a Top digest has already been finalized and sent recently (within 36 hours, covering runs where `Instagram_digest` runs past midnight into Saturday morning).
+- Never force an ad-hoc full sync on a day or weekend a digest has already been delivered, as re-initializing the cross-source batch risks overwriting the finalized Top 10 briefing with an incomplete partial batch.
 
 ---
 

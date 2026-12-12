@@ -173,7 +173,7 @@ class Config:
 
     # Cross-source Top digest email selected by agy/Gemini after summaries complete.
     generate_top10_digest: bool = False
-    top_digest_count: int = 20
+    top_digest_count: int = 10
 
     # Automatically download ranked Top YouTube videos locally using yt-dlp.
     download_top10_videos: bool = False
@@ -234,9 +234,9 @@ def load_config() -> Config:
             f"NOTEBOOKS_RETENTION_LIMIT must be an integer, got: {retention_limit_raw!r}"
         ) from exc
 
-    top_digest_count_raw = _get_optional("TOP_DIGEST_COUNT", "20")
+    top_digest_count_raw = _get_optional("TOP_DIGEST_COUNT", "10")
     try:
-        top_digest_count = int(top_digest_count_raw) if top_digest_count_raw.strip() else 20
+        top_digest_count = int(top_digest_count_raw) if top_digest_count_raw.strip() else 10
     except ValueError as exc:
         raise ConfigurationError(
             f"TOP_DIGEST_COUNT must be an integer, got: {top_digest_count_raw!r}"

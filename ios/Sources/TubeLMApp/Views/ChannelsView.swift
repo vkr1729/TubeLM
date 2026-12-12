@@ -10,6 +10,9 @@ public struct ChannelsView: View {
     public let onPlayChannel: (Channel) -> Void
     public let onEnqueueItem: (QueueItem) -> Void
     public let onToggleBookmark: (FeedItem) -> Void
+    /// Opens a video in the in-app player (articles open externally).
+    public let onOpenVideo: (VideoItem, Channel) -> Void
+    public let onRefresh: () async -> Void
 
     @State private var searchText: String = ""
     @State private var expandedChannels: Set<String> = []
@@ -21,7 +24,9 @@ public struct ChannelsView: View {
         onToggleRead: @escaping (VideoItem) -> Void,
         onPlayChannel: @escaping (Channel) -> Void,
         onEnqueueItem: @escaping (QueueItem) -> Void,
-        onToggleBookmark: @escaping (FeedItem) -> Void
+        onToggleBookmark: @escaping (FeedItem) -> Void,
+        onOpenVideo: @escaping (VideoItem, Channel) -> Void,
+        onRefresh: @escaping () async -> Void
     ) {
         self.channels = channels
         self.readIDs = readIDs
@@ -30,6 +35,8 @@ public struct ChannelsView: View {
         self.onPlayChannel = onPlayChannel
         self.onEnqueueItem = onEnqueueItem
         self.onToggleBookmark = onToggleBookmark
+        self.onOpenVideo = onOpenVideo
+        self.onRefresh = onRefresh
     }
 
     var filteredChannels: [Channel] {
@@ -200,7 +207,7 @@ public struct ChannelsView: View {
                                                     .font(AppTheme.subcardTitle)
                                                     .foregroundColor(.primary)
                                                     .onTapGesture {
-                                                        openVideoLink(vid)
+                                                        openVideoLink(vid, in: channel)
                                                     }
 
                                                 Spacer()
@@ -244,7 +251,7 @@ public struct ChannelsView: View {
                                                     }
                                                 }
 
-                                                Button(action: { openVideoLink(vid) }) {
+                                                Button(action: { openVideoLink(vid, in: channel) }) {
                                                     HStack(spacing: 3) {
                                                         Image(systemName: vid.isArticle ? "doc.text" : "play.rectangle")
                                                         Text(vid.actionLabel)
@@ -313,6 +320,7 @@ public struct ChannelsView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 120)
             }
+            .refreshable { await onRefresh() }
         }
     }
 
@@ -324,17 +332,11 @@ public struct ChannelsView: View {
         }
     }
 
-    private func openVideoLink(_ vid: VideoItem) {
+    private func openVideoLink(_ vid: VideoItem, in channel: Channel) {
         withAnimation(.easeInOut(duration: 0.25)) {
             onMarkRead(vid)
         }
-        if let urlStr = vid.url,
-           let url = URL(string: urlStr),
-           url.scheme == "http" || url.scheme == "https" {
-            #if canImport(UIKit)
-            UIApplication.shared.open(url)
-            #endif
-        }
+        onOpenVideo(vid, channel)
     }
 
     private func videoIndex(_ vid: VideoItem, in videos: [VideoItem]) -> Int {

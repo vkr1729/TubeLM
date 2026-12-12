@@ -2,32 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- Merged by xtool over its generated Info.plist (bundle id, executable,
+         platform, minimum OS and icons come from xtool.yml / Package.swift). -->
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
     <string>TubeLM</string>
-    <key>CFBundleExecutable</key>
-    <string>TubeLM</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.vkr1729.tubelm</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>TubeLM</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleSignature</key>
-    <string>????</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.2.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>CFBundleSupportedPlatforms</key>
-    <array>
-        <string>iPhoneOS</string>
-    </array>
-    <key>MinimumOSVersion</key>
-    <string>17.0</string>
+    <string>3</string>
+    <!-- Sized icons are bundled via xtool.yml `resources`. -->
     <key>CFBundleIcons</key>
     <dict>
         <key>CFBundlePrimaryIcon</key>
@@ -54,15 +39,6 @@
             <string>AppIcon</string>
         </dict>
     </dict>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>CFBundleIconFiles</key>
-    <array>
-        <string>AppIcon60x60</string>
-        <string>AppIcon76x76</string>
-        <string>AppIcon83.5x83.5</string>
-        <string>AppIcon</string>
-    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIBackgroundModes</key>
@@ -75,15 +51,18 @@
     <array>
         <string>arm64</string>
     </array>
+    <!-- Landscape is allowed only while the video player is open (AppDelegate mask). -->
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>UIStatusBarStyle</key>
     <string>UIStatusBarStyleDefault</string>
-    <key>ITSAppUsesNonExemptEncryption</key>
-    <false/>
     <key>UIViewControllerBasedStatusBarAppearance</key>
+    <false/>
+    <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
 </dict>
 </plist>

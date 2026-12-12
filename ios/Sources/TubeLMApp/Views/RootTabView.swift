@@ -32,8 +32,11 @@ public struct RootTabView: View {
     @State private var syncTask: Task<Void, Never>? = nil
     @State private var syncClient: CloudflareSyncClient
     @State private var syncState: SyncConnectionState
+    @State private var lastChecked: Date?
+    @State private var videoSession: VideoSession?
 
-    private let store = ContentStore()
+    private let store = ContentStore.shared
+    private static let feedURL = URL(string: "https://vkr1729.github.io/TubeLM/data.json")!
 
     public init() {
         let stored = UserDefaults.standard.string(forKey: SyncDefaults.endpointKey)
@@ -63,13 +66,18 @@ public struct RootTabView: View {
                         switch selectedTab {
                         case 0:
                             BriefingView(
-                                items: feed?.top20.items ?? [],
+                                items: feed?.topItems() ?? [],
+                                runDate: feed?.runDate,
+                                lastChecked: lastChecked,
                                 readIDs: readIDs,
                                 onMarkRead: markItemRead,
                                 onPlayAudio: playItemAudio,
                                 onEnqueue: enqueueFeedItem,
                                 onToggleBookmark: toggleBookmark,
-                                isBookmarked: { id in bookmarks.contains(where: { $0.id == id }) }
+                                isBookmarked: { id in bookmarks.contains(where: { $0.id == id }) },
+                                onOpen: { item in openFeedItem(item, in: feed?.topItems() ?? []) },
+                                onPlayAll: playTopVideos,
+                                onRefresh: { await refreshFeedIfNeeded(force: true) }
                             )
                         case 1:
                             ChannelsView(
@@ -79,13 +87,16 @@ public struct RootTabView: View {
                                 onToggleRead: toggleVideoRead,
                                 onPlayChannel: playChannelAudio,
                                 onEnqueueItem: enqueueQueueItem,
-                                onToggleBookmark: toggleBookmark
+                                onToggleBookmark: toggleBookmark,
+                                onOpenVideo: openChannelVideo,
+                                onRefresh: { await refreshFeedIfNeeded(force: true) }
                             )
                         case 2:
                             BookmarksView(
                                 bookmarks: bookmarks,
                                 onRemoveBookmark: removeBookmark,
-                                onOpenSettings: { isShowingSyncSettings = true }
+                                onOpenSettings: { isShowingSyncSettings = true },
+                                onOpen: { item in openFeedItem(item, in: bookmarks) }
                             )
                         default:
                             EmptyView()
@@ -204,10 +215,26 @@ public struct RootTabView: View {
             PlayerDeckSheet(player: player, queue: $queue) {
                 isShowingPlayerSheet = false
             }
+            .appGrayscale()
         }
         .sheet(isPresented: $isShowingSyncSettings) {
             SyncSettingsSheet(onSave: configureSync)
+                .appGrayscale()
         }
+        #if os(iOS)
+        .fullScreenCover(isPresented: Binding(
+            get: { videoSession != nil },
+            set: { if !$0 { videoSession = nil } }
+        )) {
+            if let session = videoSession {
+                VideoPlayerSheet(
+                    session: session,
+                    onSelect: selectVideo,
+                    onClose: { videoSession = nil }
+                )
+            }
+        }
+        #endif
         .task {
             await loadInitialState()
         }
@@ -354,6 +381,7 @@ public struct RootTabView: View {
         }
         self.readIDs = await store.loadReadIDs()
         self.bookmarks = await store.loadBookmarks()
+        self.lastChecked = await store.loadMeta().lastChecked
         if await syncClient.isConfigured {
             await pullRemoteState()
         } else {
@@ -365,21 +393,21 @@ public struct RootTabView: View {
     }
 
     /// Stale-while-revalidate: single-flight conditional GET. A 304 keeps the
-    /// local cache untouched; a 200 atomically replaces it.
-    private func refreshFeedIfNeeded() async {
+    /// local cache untouched; a 200 atomically replaces it. `force` (pull to
+    /// refresh) skips the validators so a mismatched cache always heals.
+    private func refreshFeedIfNeeded(force: Bool = false) async {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        guard let url = URL(string: "https://vkr1729.github.io/TubeLM/data.json") else { return }
         do {
-            var request = URLRequest(url: url)
+            var request = URLRequest(url: Self.feedURL)
             request.cachePolicy = .reloadIgnoringLocalCacheData
             request.timeoutInterval = 20
             let meta = await store.loadMeta()
-            if let etag = meta.etag, !etag.isEmpty {
+            if !force, let etag = meta.etag, !etag.isEmpty {
                 request.addValue(etag, forHTTPHeaderField: "If-None-Match")
             }
-            if let lastModified = meta.lastModified, !lastModified.isEmpty {
+            if !force, let lastModified = meta.lastModified, !lastModified.isEmpty {
                 request.addValue(lastModified, forHTTPHeaderField: "If-Modified-Since")
             }
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -387,6 +415,7 @@ public struct RootTabView: View {
             if http.statusCode == 304 {
                 var updated = meta
                 updated.lastChecked = Date()
+                self.lastChecked = updated.lastChecked
                 try? await store.saveMeta(updated)
                 return
             }
@@ -394,9 +423,16 @@ public struct RootTabView: View {
             let newFeed = try JSONDecoder().decode(DigestFeed.self, from: data)
             let merged = Self.mergeFeedAudio(incoming: newFeed, fallback: self.feed)
             self.feed = merged
-            try? await store.saveFeed(merged)
+            // Record the new validators only once the feed is on disk; otherwise
+            // the next check would get a 304 and keep serving the old cache.
+            do {
+                try await store.saveFeed(merged)
+            } catch {
+                return
+            }
             var updated = meta
             updated.lastChecked = Date()
+            self.lastChecked = updated.lastChecked
             if let etag = http.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
                 updated.etag = etag
             }
@@ -467,23 +503,74 @@ public struct RootTabView: View {
     }
 
     private func markItemRead(_ item: FeedItem) {
-        let aliases = item.aliases
+        markAliasesRead(item.aliases)
+    }
+
+    private func markVideoRead(_ vid: VideoItem) {
+        markAliasesRead(vid.aliases)
+    }
+
+    private func markAliasesRead(_ aliases: Set<String>, haptic: Bool = true) {
+        guard !aliases.isEmpty else { return }
+        let isNew = aliases.isDisjoint(with: readIDs)
         for a in aliases { readIDs.insert(a) }
-        Haptics.confirm()
+        if haptic { Haptics.confirm() }
+        guard isNew else { return }
         Task {
             try? await store.markItemRead(aliases: aliases)
             scheduleSyncPush()
         }
     }
 
-    private func markVideoRead(_ vid: VideoItem) {
-        let aliases = vid.aliases
-        for a in aliases { readIDs.insert(a) }
-        Haptics.confirm()
-        Task {
-            try? await store.markItemRead(aliases: aliases)
-            scheduleSyncPush()
+    // MARK: - In-App Video
+
+    /// YouTube videos play in the in-app player, queued with their list so
+    /// Next and auto-advance work; anything else opens externally.
+    private func openFeedItem(_ item: FeedItem, in list: [FeedItem]) {
+        let entries = list.compactMap(VideoEntry.init(item:))
+        if VideoEntry(item: item) != nil, let session = VideoSession(entries: entries, startAt: item.id) {
+            startVideoSession(session)
+        } else {
+            openExternally(item.url)
         }
+    }
+
+    private func openChannelVideo(_ video: VideoItem, in channel: Channel) {
+        let entries = channel.videos.compactMap { VideoEntry(video: $0, sourceName: channel.name) }
+        if VideoEntry(video: video, sourceName: channel.name) != nil,
+           let session = VideoSession(entries: entries, startAt: video.id) {
+            startVideoSession(session)
+        } else {
+            openExternally(video.url)
+        }
+    }
+
+    /// The weekly Top list as one in-app queue, unwatched videos first.
+    private func playTopVideos() {
+        let top = feed?.topItems() ?? []
+        let ordered = FeedPartition.unreadFirst(items: top) { !$0.aliases.isDisjoint(with: readIDs) }
+        if let session = VideoSession(entries: ordered.compactMap(VideoEntry.init(item:))) {
+            startVideoSession(session)
+        }
+    }
+
+    private func startVideoSession(_ session: VideoSession) {
+        player.pause()
+        videoSession = session
+        markAliasesRead(session.current.aliases, haptic: false)
+    }
+
+    private func selectVideo(_ session: VideoSession) {
+        videoSession = session
+        markAliasesRead(session.current.aliases, haptic: false)
+    }
+
+    private func openExternally(_ urlString: String?) {
+        guard let urlString, let url = URL(string: urlString),
+              url.scheme == "http" || url.scheme == "https" else { return }
+        #if canImport(UIKit)
+        UIApplication.shared.open(url)
+        #endif
     }
 
     private func toggleVideoRead(_ vid: VideoItem) {
@@ -676,6 +763,8 @@ public struct RootTabView: View {
 private struct SyncSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("tubelm.themeMode") private var themeMode: String = AppThemeMode.light.rawValue
+    @AppStorage(AppPreferenceKeys.grayscale) private var grayscale = false
+    @AppStorage(AppPreferenceKeys.videoSpeed) private var videoSpeed = VideoSpeed.defaultRate
     @State private var endpoint: String
     @State private var passphrase: String
 
@@ -704,6 +793,19 @@ private struct SyncSettingsSheet: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    Toggle("Grayscale", isOn: $grayscale)
+                }
+
+                Section {
+                    Picker("Default speed", selection: $videoSpeed) {
+                        ForEach(VideoSpeed.options, id: \.self) { option in
+                            Text(VideoSpeed.label(option)).tag(option)
+                        }
+                    }
+                } header: {
+                    Text("Video")
+                } footer: {
+                    Text("Videos open full screen inside TubeLM, up to 1080p on mobile data and the best available on Wi-Fi, with ads blocked where possible. Grayscale also applies to videos.")
                 }
 
                 Section("Cloud Sync") {

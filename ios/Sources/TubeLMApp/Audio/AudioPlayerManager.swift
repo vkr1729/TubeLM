@@ -30,10 +30,12 @@ public final class AudioPlayerManager: NSObject, ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
+            // Compare by identity so no non-Sendable value crosses into the actor.
+            let finishedID = (notification.object as? AVPlayerItem).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
                 guard let self = self else { return }
-                guard let finished = notification.object as? AVPlayerItem,
-                      finished == self.player?.currentItem else { return }
+                guard let finishedID, let current = self.player?.currentItem,
+                      ObjectIdentifier(current) == finishedID else { return }
                 if !self.queue.isEmpty {
                     let nextItem = self.queue.items[0]
                     self.queue.remove(id: nextItem.id)
@@ -49,11 +51,14 @@ public final class AudioPlayerManager: NSObject, ObservableObject {
             object: nil,
             queue: .main
         ) { [weak self] notification in
+            let failedItem = notification.object as? AVPlayerItem
+            let failedID = failedItem.map(ObjectIdentifier.init)
+            let errorText = String(describing: failedItem?.error)
             MainActor.assumeIsolated {
                 guard let self = self else { return }
-                guard let failed = notification.object as? AVPlayerItem,
-                      failed == self.player?.currentItem else { return }
-                print("[AudioPlayerManager] Playback failed: \(String(describing: failed.error))")
+                guard let failedID, let current = self.player?.currentItem,
+                      ObjectIdentifier(current) == failedID else { return }
+                print("[AudioPlayerManager] Playback failed: \(errorText)")
                 self.isPlaying = false
                 self.updateNowPlayingInfo()
             }

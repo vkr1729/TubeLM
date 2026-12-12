@@ -2,7 +2,7 @@
 ## (plus v4.0 hardening patch: bounded waits, atomic state, fetch guards, offline SW)
 
 ## Outcome
-Upgrade TubeLM to handle 37+ sources seamlessly by replacing per-channel email clutter with a fast, mobile-friendly static Web Reader deployed to GitHub Pages (and mirrored locally). Enforces a strict 2-week rolling retention window across NotebookLM and local storage, presents a tiered Top 20 executive briefing, and makes notebooks public for zero-friction audio playback.
+Upgrade TubeLM to handle 37+ sources seamlessly by replacing per-channel email clutter with a fast, mobile-friendly static Web Reader deployed to GitHub Pages (and mirrored locally). Enforces a strict 2-week rolling retention window across NotebookLM and local storage, presents a Top 10 executive briefing, and makes notebooks public for zero-friction audio playback.
 
 The v4.0 hardening patch closes the five P1 findings from the architecture audit
 (timeouts, atomicity, SSRF, library `sys.exit`) and the offline-PWA gap, with
@@ -11,11 +11,11 @@ the Hardening patch section below; no pipeline behavior or config schema changed
 
 ## Scope
 - **Current module (v4.0 Core):**
-  1. **Lean Email Policy:** Disable individual channel emails by default (zero spam for 37 channels); deliver only one consolidated weekly Executive Briefing (Top 20 + link to Web Reader).
+  1. **Lean Email Policy:** Disable individual channel emails by default (zero spam for 37 channels); deliver only one consolidated weekly Executive Briefing (Top 10 + link to Web Reader).
   2. **Static Web Reader (`desktop/web_reader.py` + `desktop/templates/reader.html`):** Compiles the 2-week rolling digests into an editorial, dark-mode, mobile-responsive HTML reader and `feed.xml` RSS feed, automatically pushed to the `gh-pages` branch and served locally at `/reader`.
   3. **2-Week Automated Purge:** Automatically prune NotebookLM notebooks older than 2 weeks (`NOTEBOOKS_RETENTION_LIMIT=2`) and purge local digests/artifacts older than 14 days.
   4. **Frictionless Audio & Public Sharing:** Automatically enable public link sharing on generated NotebookLM notebooks and download audio overviews into the web reader for native in-browser playback.
-  5. **Tiered Top 20 Display:** Structure the cross-source rankings into "Top 10 Must-Watch Editor's Picks" and "Next 10 Notable".
+  5. **Top 10 Display:** A single "Top 10 Must-Watch" list (`TOP_DIGEST_COUNT`, default 10; was a tiered Top 20 until Dec 2026).
 - **Later modules:**
   - Automated weekly cron triggering via systemd user timer.
   - Offline PWA service worker caching for airplane reading.
@@ -24,7 +24,7 @@ the Hardening patch section below; no pipeline behavior or config schema changed
   - Heavy JS frontend frameworks (no React/Next.js overhead; lightweight semantic HTML + CSS tokens + vanilla JS).
 
 ## Architecture and why
-- **Design:** Single-pass static site generator module (`desktop/web_reader.py`) invoked after all source handlers and Top 20 rankings complete. Uses Jinja2 (`desktop/templates/reader.html`) styled with `/ui-ux-pro-max` editorial guidelines (Inter typography, CSS variables, WCAG AAA dark/light mode, mobile-first responsive cards). Pushes the build to an orphan `gh-pages` git branch using standard git commands.
+- **Design:** Single-pass static site generator module (`desktop/web_reader.py`) invoked after all source handlers and Top 10 rankings complete. Uses Jinja2 (`desktop/templates/reader.html`) styled with `/ui-ux-pro-max` editorial guidelines (Inter typography, CSS variables, WCAG AAA dark/light mode, mobile-first responsive cards). Pushes the build to an orphan `gh-pages` git branch using standard git commands.
 - **Why it fits:** Operates entirely within the existing Python virtual environment and git repository without adding external runtime dependencies, cloud databases, or build steps.
 - **Tradeoff:** GitHub Pages build push takes 3-5 seconds over git, but gives the user access to all digests on mobile devices anywhere without running a public web server.
 - **Rejected alternative:** Deploying a dynamic Next.js / Vercel full-stack application. Rejected because it introduces unnecessary cloud maintenance, node build toolchains, API routes, and database costs for a personal weekly reading workflow.
@@ -32,13 +32,13 @@ the Hardening patch section below; no pipeline behavior or config schema changed
 ## How it works
 1. **Source Processing:** Sources are fetched, summarized via NotebookLM, and notebooks are made public via `client.sharing.set_public(notebook_id, public=True)`.
 2. **Local Digest Save:** Individual channel HTML digests are written to `~/.tubelm/summaries/`. Individual emails are skipped.
-3. **Cross-Source Ranking:** `top10_service.py` ranks the Top 20 items (split into Top 10 Must-Watch and Next 10 Notable).
+3. **Cross-Source Ranking:** `top10_service.py` ranks the Top 10 items (`TOP_DIGEST_COUNT`).
 4. **Site Build & Retention:**
    - `web_reader.py` scans the latest 2 weeks of digests from `~/.tubelm/summaries/` and copies downloaded audio overviews.
    - Deletes any local HTML digests older than 14 days.
    - Renders `index.html` and `feed.xml`.
    - Pushes build artifacts to `gh-pages`.
-5. **Lean Notification:** If email is configured, sends a single executive email with the Top 20 highlights and a button to open the live GitHub Pages reader.
+5. **Lean Notification:** If email is configured, sends a single executive email with the Top 10 highlights and a button to open the live GitHub Pages reader.
 
 ## File map
 | Path | What it contains | Why it exists / connects to |
@@ -61,12 +61,12 @@ the Hardening patch section below; no pipeline behavior or config schema changed
    - Implement `deploy_to_gh_pages()` using local git commands.
    - Design `reader.html` with category filters (`tech`, `health`, `deep_explainer`), fuzzy search, audio player, and LocalStorage read tracker.
 3. **Pipeline Hook & Local Dashboard Integration (`desktop/main.py`, `desktop/gui.py`):**
-   - Skip individual channel emails by default while ensuring the Top 20 Executive Briefing email sends.
+   - Skip individual channel emails by default while ensuring the Top 10 Executive Briefing email sends.
    - Trigger `build_reader_site()` and `deploy_to_gh_pages()` at pipeline finish.
    - Add a "Reader" tab in the desktop GUI linking to the local `/reader` route.
 4. **Verification & Tests (`desktop/tests/unit/test_web_reader.py`):**
    - Test 2-week rolling window pruning (verifying files older than 14 days are removed).
-   - Test HTML rendering and tiered Top 20 format.
+   - Test HTML rendering and Top 10 format.
 
 ## Hardening patch (audit P1/P2 fixes) — what changed and why
 1. **Bounded `edge-tts` (`desktop/tts_service.py`, `TTS_TIMEOUT_SECONDS=90`).**
@@ -129,5 +129,5 @@ See [AGENTS.md](AGENTS.md) for full details.
 1. **Never run bare `python desktop/main.py`**: Always use `--dry-run` or `--sources "Channel Name" --skip-email` to avoid kicking off full production runs, consuming quotas, or writing persistent resume markers.
 2. **Never leave `~/.tubelm/resume_request.json` after cancelling**: Interrupted test runs must be cleaned up (`rm -f ~/.tubelm/resume_request.json`). A 3-hour TTL safeguard is now enforced in `run_control.py`.
 3. **Pipeline Orchestration Precedence**: The weekly chain runs on Saturday evenings at 18:00 via `friday-overnight.service` (Instagram Digest first, then TubeLM). `tubelm-resume.service` must remain disabled in user systemd.
-4. **Recent Completion Guard (36h Midnight-Safe Window)**: `--scheduled` automatically exits cleanly if a Top 20 digest has already been completed within the last 36 hours, preventing duplicate runs even if Instagram Digest runs past midnight into Saturday morning.
+4. **Recent Completion Guard (36h Midnight-Safe Window)**: `--scheduled` automatically exits cleanly if a Top digest has already been completed within the last 36 hours, preventing duplicate runs even if Instagram Digest runs past midnight into Saturday morning.
 5. **Secret Protection**: Never view, print, or expose `.env`. Always reference `.env.example`.

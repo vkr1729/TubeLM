@@ -357,13 +357,23 @@ def _audio_inventory() -> set[str]:
         return set()
 
 
-def _build_and_deploy_reader(cfg) -> None:
+# Exit status for a run whose work completed but whose reader/feed deploy
+# failed. Distinct from 1 (incomplete; durable resume kept) so the weekly chain
+# alerts on it without re-running the whole pipeline.
+EXIT_READER_DEPLOY_FAILED = 4
+_reader_deploy_failed = False
+
+
+def _build_and_deploy_reader(cfg) -> bool:
+    global _reader_deploy_failed
     from web_reader import build_reader_site, deploy_to_gh_pages, purge_old_digests_and_audio
+    _reader_deploy_failed = True  # stays set if the build itself raises
     build_reader_site(paths.get_summaries_dir(), paths.get_audio_dir(), paths.get_site_dir(),
                       cfg.sources_file, compress_audio=getattr(cfg, "compress_audio", False))
     deployed = True
     if getattr(cfg, "deploy_to_gh_pages", True):
         deployed = deploy_to_gh_pages(paths.get_site_dir())
+    _reader_deploy_failed = not deployed
     if deployed:
         try:
             purge_old_digests_and_audio(paths.get_summaries_dir(), paths.get_audio_dir(), max_age_days=14)
@@ -372,6 +382,7 @@ def _build_and_deploy_reader(cfg) -> None:
                 audio_storage.purge_audio(max_age_days=14)
         except Exception:
             logger.exception("Post-deploy purge failed.")
+    return deployed
 
 
 async def _finish_background_artifacts(
@@ -488,7 +499,8 @@ async def async_main(
             logger.info("Authentication verified with existing cached session. Skipping cookie refresh.")
         else:
             logger.info("Existing auth invalid or expired. Attempting cookie refresh...")
-            refresh_cookies()
+            # The notebooklm helper runs its own asyncio.run(); call it off-loop.
+            await asyncio.to_thread(refresh_cookies)
             logger.info("Verifying authentication after cookie refresh…")
             if not await verify_notebooklm_auth():
                 print("AUTH_REQUIRED", flush=True)
@@ -1393,6 +1405,13 @@ def main() -> None:
         except RuntimeError as exc:
             logger.error("%s", exc)
             sys.exit(1)
+
+    if _reader_deploy_failed:
+        logger.error(
+            "Run completed, but the web reader build or deploy failed; the iOS feed and reader still show "
+            "the previous week. Redeploy with: .venv/bin/python desktop/web_reader.py --deploy"
+        )
+        sys.exit(EXIT_READER_DEPLOY_FAILED)
 
 
 if __name__ == "__main__":

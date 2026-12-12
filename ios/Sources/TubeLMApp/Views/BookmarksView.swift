@@ -6,15 +6,19 @@ public struct BookmarksView: View {
     public let bookmarks: [FeedItem]
     public let onRemoveBookmark: (String) -> Void
     public let onOpenSettings: (() -> Void)?
+    /// Opens a video in the in-app player (articles open externally).
+    public let onOpen: (FeedItem) -> Void
 
     public init(
         bookmarks: [FeedItem],
         onRemoveBookmark: @escaping (String) -> Void,
-        onOpenSettings: (() -> Void)? = nil
+        onOpenSettings: (() -> Void)? = nil,
+        onOpen: @escaping (FeedItem) -> Void
     ) {
         self.bookmarks = bookmarks
         self.onRemoveBookmark = onRemoveBookmark
         self.onOpenSettings = onOpenSettings
+        self.onOpen = onOpen
     }
 
     public var body: some View {
@@ -123,13 +127,7 @@ public struct BookmarksView: View {
     }
 
     private func openLink(_ item: FeedItem) {
-        if let urlStr = item.url,
-           let url = URL(string: urlStr),
-           url.scheme == "http" || url.scheme == "https" {
-            #if canImport(UIKit)
-            UIApplication.shared.open(url)
-            #endif
-        }
+        onOpen(item)
     }
 }
 #endif

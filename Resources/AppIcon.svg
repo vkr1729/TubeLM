@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Vibrant Lime / Chartreuse Background matching user specification -->
-  <rect width="1024" height="1024" fill="#d8ff63"/>
-  
-  <!-- Centered Bold Sans-Serif 'T' in Deep Charcoal / Black (#1d1e1c) -->
-  <path d="M 378 344 H 646 V 416 H 548 V 681 H 476 V 416 H 378 Z" fill="#1d1e1c"/>
+  <!-- Black-and-white app identity (matches the Instagram Digest icon style):
+       pure black base, thick white outline glyph. iOS masks the corners. -->
+  <rect width="1024" height="1024" fill="#000000"/>
+  <!-- Screen contour -->
+  <rect x="184" y="296" width="656" height="432" rx="132" fill="none" stroke="#ffffff" stroke-width="68"/>
+  <!-- Play triangle (rounded corners via a matching stroke) -->
+  <path d="M 452 410 L 452 614 L 628 512 Z" fill="#ffffff" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
 </svg>

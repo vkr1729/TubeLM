@@ -262,6 +262,42 @@ class TestAuthExpiredError:
         with pytest.raises(NotebookLMAuthExpiredError):
             await process_source_items(handler, items, cfg)
 
+    @pytest.mark.asyncio
+    async def test_cookie_refresh_runs_off_the_event_loop(self, monkeypatch):
+        """The notebooklm login helper calls asyncio.run(); it must not run on our loop."""
+        import asyncio
+
+        import notebooklm_service
+        from notebooklm_service import NotebookLMAuthExpiredError, process_source_items
+
+        class FakeCtx:
+            async def __aenter__(self):
+                raise ValueError("Authentication expired; redirected to login")
+
+            async def __aexit__(self, *_args):
+                return False
+
+        class FakeClient:
+            @classmethod
+            def from_storage(cls, **_kwargs):
+                return FakeCtx()
+
+        ran_nested_loop = []
+
+        def fake_refresh():
+            asyncio.run(asyncio.sleep(0))  # raises if called on a running loop
+            ran_nested_loop.append(True)
+            return False
+
+        monkeypatch.setattr(notebooklm_service, "NotebookLMClient", FakeClient)
+        monkeypatch.setattr(notebooklm_service, "_refresh_cookies_for_retry", fake_refresh)
+        handler = SimpleNamespace(name="Test Source", category="tech", source_type="youtube")
+        items = [SimpleNamespace(title="Video", url="https://example.com/video", published="2026-09-01")]
+
+        with pytest.raises(NotebookLMAuthExpiredError):
+            await process_source_items(handler, items, SimpleNamespace(notebooks_retention_limit=0))
+        assert ran_nested_loop == [True]
+
     def test_main_handles_auth_expired(self):
         import main
         assert main.NotebookLMAuthExpiredError is not None

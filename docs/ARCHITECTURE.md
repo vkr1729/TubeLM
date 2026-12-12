@@ -33,7 +33,7 @@ flowchart TD
         YTA & FP & READ --> NBLM["Google NotebookLM API"]
         NBLM --> PROMPT["Domain Prompts\n(Tech / Health / Deep Explainer)"]
         PROMPT --> SUM["Grounded Channel Summaries (HTML/Markdown)"]
-        SUM --> TOP["Top 20 Editorial Candidate Pool"]
+        SUM --> TOP["Top 10 Editorial Candidate Pool"]
     end
 
     subgraph ARTIFACTS ["3. Dual-Track Audio Studio"]
@@ -42,7 +42,7 @@ flowchart TD
     end
 
     subgraph ARCHIVE ["4. Video Offline Archival"]
-        TOP -->|"LLM Ranking (AGY)"| T20["Top 20 Editorial Digest"]
+        TOP -->|"LLM Ranking (AGY)"| T20["Top 10 Editorial Digest"]
         T20 -->|"Filter Video Items"| YTDL["yt-dlp Downloader"]
         YTDL --> ROT["Just-In-Time Folder Rotation\n(top10_download / top10_previous)"]
     end
@@ -103,17 +103,17 @@ TubeLM implements two distinct, complementary audio tracks:
    - **Queue & Resumption:** NotebookLM compute is heavy and rate-limited. Audio generation is decoupled from the main briefing run; if rate-limited, it checkpoints cleanly to `~/.tubelm/audio_batches.json` and resumes automatically without stalling written digest generation or email delivery.
 2. **Microsoft Edge-TTS Neural Narrations (Exact Verbatim Reading):**
    - **Voice:** `en-US-AndrewMultilingualNeural` (configured with `+0%` speed override capability).
-   - **Mechanism:** Synthesizes the exact text of every channel summary and the Top 20 editorial briefing into MP3 audio.
+   - **Mechanism:** Synthesizes the exact text of every channel summary and the Top 10 editorial briefing into MP3 audio.
    - **Rationale over ElevenLabs / Cloud TTS:**
      - ElevenLabs' free tier enforces a 10,000-character monthly ceiling. A single TubeLM weekly run produces over 200,000 characters of summaries, which would cost $50–$100/month on commercial TTS tiers.
      - Microsoft Edge-TTS utilizes Edge browser's speech synthesis websocket API: it is **100% free**, has **zero API key requirements**, provides **infinite character bandwidth**, and produces human-quality neural speech with the updated `AndrewMultilingual` model.
 
-### 3.5 Top 20 Editorial Magazine & Offline Video Archival
+### 3.5 Top 10 Editorial Magazine & Offline Video Archival
 - **AI Ranking:**
   - Candidates from all channels are pooled into an evaluation batch.
   - A Gemini/AGY model ranks the candidates based on novelty, technical depth, and strategic significance, extracting an executive "Why It Matters" thesis for each item.
 - **Pure Video Constraint:**
-  - The Top 20 ranking strictly filters for YouTube videos. Non-video RSS/web articles are surfaced in their respective channel sections in the reader, preventing format confusion in video downloads.
+  - The Top 10 ranking strictly filters for YouTube videos. Non-video RSS/web articles are surfaced in their respective channel sections in the reader, preventing format confusion in video downloads.
 - **Just-In-Time Local Archival (`top10_downloader.py`):**
   - If `DOWNLOAD_TOP_10_VIDEOS=true`, the system downloads the highest-ranking YouTube videos to `~/.tubelm/top10_download/` using `yt-dlp`.
   - **Folder Rotation:** Before downloading new videos, the previous week's folder is safely rotated to `~/.tubelm/top10_previous/`, and folders older than 2 weeks are deleted.
@@ -154,7 +154,7 @@ TubeLM implements two distinct, complementary audio tracks:
 | **Edge-TTS Neural Audio** | ElevenLabs / Google Cloud TTS | Zero cost, no monthly character ceilings (vs 10k limit on ElevenLabs), high-quality multilingual neural voice. |
 | **Pruning Video & Infographics** | Chaining 3rd party scripts & ffmpeg hacks | Elimination of API failure states, zero cooldown delays, focus on high-fidelity audio and written deliverables. |
 | **Per-Channel State Checkpointing** | Single End-of-Run Transaction | Extreme resilience against API rate limits and network drops; resumes exactly where it stopped without reprocessing. |
-| **Pure YouTube Top 20 Ranking** | Mixed Article & Video Top 20 | Ensures clean, predictable `yt-dlp` local video downloading without broken format mismatches. |
+| **Pure YouTube Top 10 Ranking** | Mixed Article & Video Top 10 | Ensures clean, predictable `yt-dlp` local video downloading without broken format mismatches. |
 | **2-Week Rolling Retention** | Permanent Archival | Caps disk usage under 10GB indefinitely; avoids Google NotebookLM workspace clutter and quota degradation. |
 
 ---

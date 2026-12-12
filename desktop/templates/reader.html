@@ -2750,8 +2750,8 @@
 
         const hasTop20Audio = (items || []).some(it => Boolean(it.audio_url));
         const playTop20Btn = hasTop20Audio ? `
-          <button onclick="queueTop20('${currentWeekKey}')" class="btn-subnav-pill inline-flex items-center gap-1.5" title="Play All Top 20 Summaries">
-            <span>🎧 Play All Top 20 Summaries</span>
+          <button onclick="queueTop20('${currentWeekKey}')" class="btn-subnav-pill inline-flex items-center gap-1.5" title="Play All Top Summaries">
+            <span>🎧 Play All Top Summaries</span>
           </button>
         ` : '';
 
@@ -3296,7 +3296,7 @@
         videoId: it.video_id || '',
         url: it.url || '',
         src: it.audio_url,
-        title: it.title || 'Top 20 Video',
+        title: it.title || 'Top Video',
         channelName: it.source_name || '',
         channelId: '',
         category: '',
@@ -3681,7 +3681,7 @@
       }
       if (subEl) {
         if (t.rank) {
-          subEl.textContent = `Top 20 #${t.rank} · Spoken Summary`;
+          subEl.textContent = `Top #${t.rank} · Spoken Summary`;
         } else {
           const cat = t.category || ch.category;
           const catLabel = cat ? ((CATEGORY_CONFIG[cat] && CATEGORY_CONFIG[cat].label) || cat) : '';
@@ -3749,7 +3749,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: t.title || ch.name || 'TubeLM',
-          artist: (t.channelName || ch.name || 'TubeLM') + (t.rank ? ` · Top 20 #${t.rank}` : (cat ? ` · ${cat}` : '')),
+          artist: (t.channelName || ch.name || 'TubeLM') + (t.rank ? ` · Top #${t.rank}` : (cat ? ` · ${cat}` : '')),
           album: 'Week of ' + (wData.run_date || ''),
           artwork: [
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

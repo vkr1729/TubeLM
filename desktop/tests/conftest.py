@@ -11,6 +11,24 @@ def prevent_gh_pages_deploy_in_tests(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def prevent_real_pipeline_runs_in_tests(monkeypatch):
+    """Safety guard: a test must never launch a real (bare, production) main.py run.
+
+    PipelineRunner.start() spawns `main.py` detached in its own session, so a
+    test that reaches /api/run without mocking it would start a full sync that
+    outlives pytest (NotebookLM quota, emails, playlist, gh-pages deploy).
+    """
+    import gui
+
+    def _no_spawn(self, args_list):
+        with self.lock:
+            self.is_running = False
+            self.process = None
+
+    monkeypatch.setattr(gui.PipelineRunner, "_run", _no_spawn)
+
+
+@pytest.fixture(autouse=True)
 def prevent_email_sending_in_tests(monkeypatch, request):
     """Safety guard: prevent any automated test from sending live emails."""
     mod_name = request.module.__name__ if hasattr(request, "module") and request.module else ""

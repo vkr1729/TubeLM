@@ -494,7 +494,8 @@ async def process_source_items(
         auth_msg = str(exc)
         if "Authentication expired" in auth_msg or "Redirected" in auth_msg:
             logger.warning("Authentication expired mid-run for %r. Attempting cookie re-extraction…", source_name)
-            if _refresh_cookies_for_retry():
+            # The notebooklm helper runs its own asyncio.run(); call it off-loop.
+            if await asyncio.to_thread(_refresh_cookies_for_retry):
                 logger.info("Cookie re-extraction succeeded. Retrying %r…", source_name)
                 try:
                     return await process_source_items(handler, items, cfg)

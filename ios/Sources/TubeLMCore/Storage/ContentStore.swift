@@ -1,6 +1,11 @@
 import Foundation
 
 public actor ContentStore {
+    /// The app-wide store. Use this instead of creating new instances: each
+    /// actor only serializes its own calls, so two stores over the same files
+    /// would race each other's read-modify-write cycles.
+    public static let shared = ContentStore()
+
     public static let maxReadIDs = 5000
     public static let maxItemStates = 5000
     public static let maxBookmarkStates = 5000
@@ -75,8 +80,10 @@ public actor ContentStore {
             }
         }
 
-        // Fallback to bundled seed feed on initial launch or after cache corruption
+        // Fallback to bundled seed feed on initial launch or after cache corruption.
+        // The seed is a TubeLMCore resource, so it lives in Bundle.module.
         let mainCandidates = [
+            Bundle.module.url(forResource: "data", withExtension: "json"),
             Bundle.main.url(forResource: "data", withExtension: "json"),
             Bundle.main.url(forResource: "mock_data", withExtension: "json")
         ]

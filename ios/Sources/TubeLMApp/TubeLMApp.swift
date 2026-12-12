@@ -28,6 +28,10 @@ public enum AppThemeMode: String, CaseIterable, Identifiable {
 @main
 public struct TubeLMApp: App {
     @AppStorage("tubelm.themeMode") private var themeMode: String = AppThemeMode.light.rawValue
+    #if os(iOS)
+    // Portrait app; the video player switches to landscape (see OrientationController).
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    #endif
 
     public init() {}
 
@@ -35,6 +39,7 @@ public struct TubeLMApp: App {
         WindowGroup {
             RootTabView()
                 .preferredColorScheme(AppThemeMode(rawValue: themeMode)?.colorScheme ?? .light)
+                .appGrayscale()
         }
     }
 }

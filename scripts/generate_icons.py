@@ -3,7 +3,7 @@
 Generate graceful, high-fidelity iOS app icons for TubeLM directly from Resources/AppIcon.svg
 inspired by Health_Span and StriveRing-ios.
 Outputs standard iOS dimensions:
-  - 1024x1024 (AppStore / Master / LiveContainer high-res)
+  - 1024x1024 (master icon)
   - 180x180   (iPhone 60pt @3x)
   - 120x120   (iPhone 60pt @2x)
   - 167x167   (iPad Pro 83.5pt @2x)

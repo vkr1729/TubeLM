@@ -1,0 +1,10 @@
+version: 1
+bundleID: com.vkr1729.tubelm
+product: TubeLM
+infoPath: TubeLM/Info.plist
+iconPath: TubeLM/AppIcon.png
+resources:
+  - TubeLM/AppIcon60x60@2x.png
+  - TubeLM/AppIcon60x60@3x.png
+  - TubeLM/AppIcon76x76@2x.png
+  - TubeLM/AppIcon83.5x83.5@2x.png

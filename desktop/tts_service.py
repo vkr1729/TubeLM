@@ -294,6 +294,17 @@ def generate_video_summary_tts(
     return generate_summary_tts(spoken_text, out_p, voice=voice, rate=rate, force=force)
 
 
+def _top_digest_sidecar(summaries_dir: Path, run_date: str) -> Path | None:
+    """The Top digest JSON sidecar for `run_date`, whatever its N (Top_10, Top_20)."""
+    import paths
+
+    candidates = sorted(
+        p for p in summaries_dir.glob(f"{run_date}_*Top_*_digest.json")
+        if paths.TOP_DIGEST_FILENAME_RE.match(p.name)
+    )
+    return candidates[0] if candidates else None
+
+
 def _plain_text_from_digest(path: Path) -> str:
     """Extract plain summary text from a *_digest.json sidecar or *_digest.html file."""
     try:
@@ -453,10 +464,10 @@ async def _backfill_week_async(
                     tasks.append(process_video(str(v.get("title") or ""), ch_name, vid_summary, tts_path))
             sidecars_to_update.append((digest, data))
 
-        # Also queue Top 20 items directly
-        top20_json_path = summaries_dir / f"{run_date}_TubeLM_Top_20_digest.json"
+        # Also queue the Top digest items directly (Top_10, Top_20, ... sidecar)
+        top20_json_path = _top_digest_sidecar(summaries_dir, run_date)
         top20_data: dict[str, Any] | None = None
-        if top20_json_path.exists():
+        if top20_json_path is not None:
             try:
                 top20_data = json.loads(top20_json_path.read_text(encoding="utf-8"))
                 for it in top20_data.get("items", []):
@@ -475,7 +486,7 @@ async def _backfill_week_async(
                         else:
                             tasks.append(process_video(str(it.get("title") or ""), str(it.get("source_name") or ""), it_sum, tts_path))
             except Exception as e:
-                logger.warning("Failed queuing Top 20 items: %s", e)
+                logger.warning("Failed queuing Top digest items: %s", e)
 
         if tasks:
             results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -505,8 +516,8 @@ async def _backfill_week_async(
                 except Exception as e:
                     logger.warning("Failed updating sidecar %s: %s", digest.name, e)
 
-        # Update Top 20 digest json with generated audio URLs
-        if top20_json_path.exists() and top20_data is not None:
+        # Update the Top digest json with generated audio URLs
+        if top20_json_path is not None and top20_data is not None:
             top20_modified = False
             for it in top20_data.get("items", []):
                 if isinstance(it, dict):
@@ -522,7 +533,7 @@ async def _backfill_week_async(
                 try:
                     top20_json_path.write_text(json.dumps(top20_data, indent=2, ensure_ascii=False), encoding="utf-8")
                 except Exception as e:
-                    logger.warning("Failed updating Top 20 json %s: %s", top20_json_path.name, e)
+                    logger.warning("Failed updating Top digest json %s: %s", top20_json_path.name, e)
 
     else:
         async def process_one(digest: Path, tts_path: Path):
